@@ -1,0 +1,61 @@
+# A stand-in for openrattleorg/rattle's bootstrap.yml. It builds nothing: it
+# is here to show what that repository's release workflow does, on GitHub,
+# when it takes the compiler that a run of bootstrap.yml uploaded
+# (take-compiler.yml). The job names are those of the real workflow.
+name: bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: A later job replaces the artifact that the build job uploaded
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  second:
+    name: stages 2 to 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Stand-in for the build
+        run: |
+          mkdir -p rattle/build
+          printf 'the compiler that the build job made at %s\n' "$GITHUB_SHA" > rattle/build/rattle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: compiler
+        with:
+          name: rattle-${{ github.sha }}
+          path: rattle/build/rattle
+          if-no-files-found: error
+          retention-days: 1
+      # release.yml reads this step's name from the jobs API. The two
+      # outputs identify the zip. Print the sum of the file inside it too.
+      - name: Compiler artifact ${{ steps.compiler.outputs.artifact-id }} ${{ steps.compiler.outputs.artifact-digest }}
+        run: sha256sum rattle/build/rattle
+
+  # In the real workflow this job runs the compiler's test programs.
+  programs:
+    name: programs / rattle/tests programs
+    needs: second
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Stand-in for the test programs
+        run: echo "the test programs would run here"
+      - name: Make another file of the same name
+        if: inputs.replace
+        run: |
+          mkdir -p rattle/build
+          echo "another compiler, put there by a later job of the run" > rattle/build/rattle
+      - name: Replace the build job's artifact
+        if: inputs.replace
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rattle-${{ github.sha }}
+          path: rattle/build/rattle
+          overwrite: true
+          retention-days: 1
