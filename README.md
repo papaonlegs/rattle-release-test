@@ -25,4 +25,16 @@ gh api repos/papaonlegs/rattle-release-test/environments/release
 gh api repos/papaonlegs/rattle-release-test/environments/release/deployment-branch-policies
 ```
 
-The workflow `draft-target-check` shows what a draft made with `--target` does when its tag is deleted before it is published.
+## A draft release and its target
+
+Also for openrattleorg/rattle#1491. [`draft-target-check.yml`](.github/workflows/draft-target-check.yml) has a job token that may only write contents. It was started by hand on an annotated and on a lightweight tag (2026-12-23): [51431014607](https://github.com/papaonlegs/rattle-release-test/actions/runs/51431014607), [51431020904](https://github.com/papaonlegs/rattle-release-test/actions/runs/51431020904). Both show that `gh release create --draft --verify-tag --target <commit>` makes the draft, and that the list of releases holds a draft for a token that may write. One of the two tags was then deleted and its draft published: the tag came back at the draft's target, while `main` was one commit ahead. The test releases and tags were deleted afterwards.
+
+## The example release workflow for apps
+
+For [openrattleorg/rattle#1433](https://github.com/openrattleorg/rattle/issues/1433). [`release.yml`](.github/workflows/release.yml) is `stack/app/release.yml` of openrattleorg/rattle, copied as its header says, with the two things it asks to change: the Build step, here a C program ([`hello.c`](hello.c)) as a stand-in for an app's build, and `FILES`, here the program and a tar of it. Three tags were pushed (2026-12-23):
+
+| Tag | What happened | Run |
+| --- | --- | --- |
+| `v1.0.0`, on `main` | It built, wrote `SHA256SUMS`, made a draft, downloaded the draft's files and checked them, and published. [The release](https://github.com/papaonlegs/rattle-release-test/releases/tag/v1.0.0) holds `hello`, `hello-linux-x86_64.tar.gz` and `SHA256SUMS`. Downloaded with `curl` and no token, `sha256sum --check --strict SHA256SUMS` passes and the program runs. | [51439945138](https://github.com/papaonlegs/rattle-release-test/actions/runs/51439945138) |
+| `v1.0.1`, on the branch `not-built`, where `FILES` also names a file that the build does not write | It stopped at "Write SHA256SUMS": `dist/not-built.tar.gz was not built: it is missing or empty`. No release was made, not even a draft. | [51440195899](https://github.com/papaonlegs/rattle-release-test/actions/runs/51440195899) |
+| `v1.0.2`, on the branch `asset-dropped`, where one added step deletes a file from the draft, as after an upload that went wrong | It stopped at "Check the release": `the release does not hold the files that were built`. "Publish the release" did not run, and the release stayed a draft. The draft was deleted by hand afterwards. | [51440213930](https://github.com/papaonlegs/rattle-release-test/actions/runs/51440213930) |
