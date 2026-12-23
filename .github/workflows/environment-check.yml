@@ -16,4 +16,4 @@ jobs:
     timeout-minutes: 5
     environment: release
     steps:
-      - run: echo "a step of the gated job ran on $GITHUB_REF"
+      - run: echo "a changed step ran on $GITHUB_REF and would print the secret here"
