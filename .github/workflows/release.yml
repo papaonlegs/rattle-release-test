@@ -84,6 +84,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" --draft --verify-tag --title "$TAG" release/*
 
+      # Only in this test: a file goes missing from the draft, as after an
+      # upload that went wrong. The steps below are the example's, unchanged.
+      - name: (test only) a file goes missing from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset "$TAG" hello --yes
+
       # Download what the release holds and check it against what was built:
       # the same names, each with its sum, and every sum right.
       - name: Check the release
