@@ -1,0 +1,139 @@
+# Exercise the three-job transfer in Open Rattle's release.yml (#1491).
+# The usual filenames hold plain text. Nothing downloaded is run or signed.
+name: Check the release package transfer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+jobs:
+  package:
+    name: Upload a text package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      compiler_sha256: ${{ steps.inputs.outputs.compiler_sha256 }}
+    steps:
+      - name: Write the stand-in compiler
+        run: |
+          mkdir -p rattle/build
+          printf 'Compiler for %s\n' "$GITHUB_SHA" > rattle/build/rattle
+      - name: Record the compiler digest before the build
+        id: inputs
+        run: |
+          sum=$(sha256sum rattle/build/rattle)
+          echo "compiler_sha256=${sum%% *}" >> "$GITHUB_OUTPUT"
+      - name: Write the two files
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          {
+            printf 'Package from run %s\n' "$GITHUB_RUN_ID"
+            cat rattle/build/rattle
+          } > "$RUNNER_TEMP/release/rattle-x86_64-linux.tar.gz"
+          cd "$RUNNER_TEMP/release"
+          sha256sum rattle-x86_64-linux.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: release-package
+          path: |
+            ${{ runner.temp }}/release/rattle-x86_64-linux.tar.gz
+            ${{ runner.temp }}/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      # An unfiltered download would bring this third file along.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unrelated
+          path: rattle/build/rattle
+          if-no-files-found: error
+          retention-days: 1
+
+  trial:
+    name: Check the first download
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tested_sha256: ${{ steps.tested.outputs.tested_sha256 }}
+      artifact_id: ${{ steps.readback.outputs.artifact_id }}
+    steps:
+      - &identity
+        name: Check the package upload ID
+        env:
+          ID: ${{ needs.package.outputs.artifact_id }}
+        run: |
+          [[ $ID =~ ^[1-9][0-9]*$ ]] || { echo "::error::missing or invalid package artifact ID"; exit 1; }
+      - &download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/artifact
+      - &files
+        name: Take the two files of the package job, and nothing else
+        run: |
+          from=$RUNNER_TEMP/artifact
+          ls -lAbR "$from"
+          # One x for each thing in the folder, at any depth and whatever its
+          # name holds. Two things, and the two below are plain files: then
+          # there is nothing else.
+          count=$(find "$from" -mindepth 1 -printf x | wc -c)
+          [ "$count" = 2 ] ||
+            { echo "::error::the artifact release-package must hold rattle-x86_64-linux.tar.gz and SHA256SUMS and nothing else (the list is above)"; exit 1; }
+          mkdir "$RUNNER_TEMP/release"
+          for file in rattle-x86_64-linux.tar.gz SHA256SUMS; do
+            { [ -f "$from/$file" ] && [ ! -L "$from/$file" ]; } ||
+              { echo "::error::$file of the artifact release-package is missing or is not a plain file (the list is above)"; exit 1; }
+            cp "$from/$file" "$RUNNER_TEMP/release/$file"
+          done
+      - name: Record the package digest before running anything from it
+        id: tested
+        run: |
+          cd "$RUNNER_TEMP/release"
+          sum=$(sha256sum rattle-x86_64-linux.tar.gz)
+          printf '%s\n' "$sum" | cmp - SHA256SUMS
+          echo "tested_sha256=${sum%% *}" >> "$GITHUB_OUTPUT"
+          echo "Testing package SHA-256 \`${sum%% *}\`." >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare the text and pass on the requested upload ID
+        id: readback
+        env:
+          ID: ${{ needs.package.outputs.artifact_id }}
+        run: |
+          printf 'Package from run %s\nCompiler for %s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" |
+            cmp - "$RUNNER_TEMP/release/rattle-x86_64-linux.tar.gz"
+          echo "artifact_id=$ID" >> "$GITHUB_OUTPUT"
+          echo "Trial read artifact $ID." >> "$GITHUB_STEP_SUMMARY"
+
+  sign:
+    name: Check the second download without signing
+    needs: [package, trial]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *identity
+      - *download
+      - *files
+      - name: Check both upload IDs, the text, and the two hashes
+        env:
+          ID: ${{ needs.package.outputs.artifact_id }}
+          TRIAL_ID: ${{ needs.trial.outputs.artifact_id }}
+          TESTED: ${{ needs.trial.outputs.tested_sha256 }}
+          COMPILER: ${{ needs.package.outputs.compiler_sha256 }}
+        run: |
+          [ "$ID" = "$TRIAL_ID" ]
+          cd "$RUNNER_TEMP/release"
+          sum=$(sha256sum rattle-x86_64-linux.tar.gz)
+          printf '%s\n' "$sum" | cmp - SHA256SUMS ||
+            { echo "::error::SHA256SUMS of the package job is not the sum of its rattle-x86_64-linux.tar.gz"; exit 1; }
+          [ "${sum%% *}" = "$TESTED" ]
+          printf 'Package from run %s\nCompiler for %s\n' "$GITHUB_RUN_ID" "$GITHUB_SHA" |
+            cmp - rattle-x86_64-linux.tar.gz
+          compiler=$(tail -n 1 rattle-x86_64-linux.tar.gz | sha256sum)
+          [ "${compiler%% *}" = "$COMPILER" ]
+          echo "Both jobs read artifact $ID with package SHA-256 $TESTED and compiler SHA-256 $COMPILER." >> "$GITHUB_STEP_SUMMARY"
