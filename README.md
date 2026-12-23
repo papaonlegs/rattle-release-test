@@ -24,3 +24,5 @@ The saved limits can be read by anyone:
 gh api repos/papaonlegs/rattle-release-test/environments/release
 gh api repos/papaonlegs/rattle-release-test/environments/release/deployment-branch-policies
 ```
+
+The workflow `draft-target-check` shows what a draft made with `--target` does when its tag is deleted before it is published.
