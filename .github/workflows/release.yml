@@ -34,6 +34,7 @@ jobs:
       FILES: |
         target/release/hello
         dist/hello-linux-x86_64.tar.gz
+        dist/not-built.tar.gz
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
