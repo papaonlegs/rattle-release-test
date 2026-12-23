@@ -1,5 +1,5 @@
 # Runs one step of openrattleorg/rattle's release workflow as it is written
-# there, word for word: "Take the compiler that bootstrap.yml built at this
+# there, recording the output of "Take the compiler that bootstrap.yml built at this
 # commit" (.github/workflows/release.yml, job package). bootstrap.yml here is
 # a stand-in with the real workflow's job names.
 name: take the compiler
@@ -35,6 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          exec > >(tee "$RUNNER_TEMP/take.log") 2>&1
           set -o pipefail
           fail() { echo "::error::$*"; exit 1; }
           again="Start a new run of bootstrap.yml on $TAG (tools/install/README.md, Making a release), then run this workflow again."
@@ -92,10 +93,11 @@ jobs:
           case $EXPECT in
             take)
               [ "$OUTCOME" = success ]
-              grep -qxF "the compiler that the build job made at $GITHUB_SHA" rattle/build/rattle
+              printf 'the compiler that the build job made at %s\n' "$GITHUB_SHA" | cmp - rattle/build/rattle
               ;;
             refuse)
               [ "$OUTCOME" = failure ]
               [ ! -e rattle/build/rattle ]
+              grep -F "does not have exactly one rattle-$GITHUB_SHA with the build job's ID" "$RUNNER_TEMP/take.log"
               ;;
           esac

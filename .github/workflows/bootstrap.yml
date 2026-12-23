@@ -31,7 +31,7 @@ jobs:
           name: rattle-${{ github.sha }}
           path: rattle/build/rattle
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
       # release.yml reads this step's name from the jobs API. The two
       # outputs identify the zip. Print the sum of the file inside it too.
       - name: Compiler artifact ${{ steps.compiler.outputs.artifact-id }} ${{ steps.compiler.outputs.artifact-digest }}
@@ -58,4 +58,4 @@ jobs:
           name: rattle-${{ github.sha }}
           path: rattle/build/rattle
           overwrite: true
-          retention-days: 1
+          retention-days: 30
