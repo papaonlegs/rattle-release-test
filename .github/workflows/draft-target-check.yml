@@ -1,0 +1,40 @@
+# Shows, with a job token that may only write contents, what Open Rattle's
+# release.yml relies on in its last step: that the list of releases holds a
+# draft, and that `gh release create --draft --verify-tag --target <commit>`
+# works on a tag whose commit changes a workflow file. Started by hand on a tag.
+name: draft-target-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: A draft with --target on a tag that exists, then the list of releases
+        run: |
+          gh --version | head -n 1
+          echo "ref $GITHUB_REF at $GITHUB_SHA"
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          echo "before: the list holds '${existing}' for $TAG"
+          [ -z "$existing" ]
+          echo "hello" > "$RUNNER_TEMP/file.txt"
+          gh release create "$TAG" --repo "$GH_REPO" --draft --verify-tag --target "$GITHUB_SHA" \
+            --title "check $TAG" --notes "A draft made by draft-target-check." "$RUNNER_TEMP/file.txt"
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | {id, draft, tag_name, target_commitish}"
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          echo "after: the list holds '${existing}' for $TAG"
+          [ -n "$existing" ]
+          target=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .target_commitish")
+          [ "$target" = "$GITHUB_SHA" ]
