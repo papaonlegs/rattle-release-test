@@ -1,0 +1,19 @@
+# Shows what the limits of a GitHub environment do, for the release setup that
+# openrattleorg/rattle#1491 documents. The environment `release` of this
+# repository has both limits (tags v* only, and a required reviewer) and holds
+# NO secret. The one step only prints the ref it ran on.
+name: environment-check
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gated:
+    name: a job that names the environment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - run: echo "a step of the gated job ran on $GITHUB_REF"
